@@ -21,6 +21,12 @@ final class SlidePresentationRules
             'duration_seconds' => ['sometimes', 'nullable', 'integer', 'min:2', 'max:600'],
             'fit' => ['sometimes', Rule::in(Slide::FITS)],
 
+            // Encuadre en % de la imagen: los cuatro juntos, o los cuatro null.
+            'crop_x' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100', 'required_with:crop_y,crop_w,crop_h'],
+            'crop_y' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100', 'required_with:crop_x,crop_w,crop_h'],
+            'crop_w' => ['sometimes', 'nullable', 'numeric', 'min:1', 'max:100', 'required_with:crop_x,crop_y,crop_h'],
+            'crop_h' => ['sometimes', 'nullable', 'numeric', 'min:1', 'max:100', 'required_with:crop_x,crop_y,crop_w'],
+
             'overlay_mode' => ['sometimes', Rule::in(Slide::OVERLAY_MODES)],
             'overlay_size' => ['sometimes', 'integer', 'min:5', 'max:100'],
             'overlay_color' => ['sometimes', 'string', $hex],
@@ -42,6 +48,27 @@ final class SlidePresentationRules
                 Rule::when(fn ($input) => filled($input->starts_at ?? null), 'after:starts_at'),
             ],
         ];
+    }
+
+    /**
+     * El rectangulo debe caber dentro de la imagen (con medio punto de
+     * tolerancia por redondeo del navegador).
+     *
+     * @return array<int, callable>
+     */
+    public static function after(): array
+    {
+        return [function (\Illuminate\Validation\Validator $validator) {
+            $data = $validator->getData();
+            if (! isset($data['crop_w'], $data['crop_h']) || $validator->errors()->hasAny(['crop_x', 'crop_y', 'crop_w', 'crop_h'])) {
+                return;
+            }
+
+            if ((float) ($data['crop_x'] ?? 0) + (float) $data['crop_w'] > 100.5
+                || (float) ($data['crop_y'] ?? 0) + (float) $data['crop_h'] > 100.5) {
+                $validator->errors()->add('crop_w', 'El encuadre se sale de la imagen.');
+            }
+        }];
     }
 
     /** @return array<string, string> */

@@ -3,6 +3,7 @@ import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
 import { toast } from 'sonner';
 import slideshowApi from '../../api/slideshow';
+import SlideCropDialog from './SlideCropDialog';
 
 const fmtSize = (bytes) =>
   bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -17,6 +18,8 @@ export default function SlideUploadDialog({ limits, onHide, onUploaded }) {
   const [queue, setQueue] = useState([]); // { file, progress, status, error }
   const [dragging, setDragging] = useState(false);
   const [running, setRunning] = useState(false);
+  // { id, url } del archivo que se esta encuadrando (object URL local).
+  const [cropTarget, setCropTarget] = useState(null);
 
   const imageExt = limits?.image_extensions ?? ['jpg', 'jpeg', 'png', 'webp'];
   const videoExt = limits?.video_extensions ?? ['mp4', 'webm'];
@@ -46,6 +49,12 @@ export default function SlideUploadDialog({ limits, onHide, onUploaded }) {
       update(item.id, { status: 'uploading' });
       const form = new FormData();
       form.append('file', item.file);
+      if (item.crop) {
+        form.append('crop_x', item.crop.x);
+        form.append('crop_y', item.crop.y);
+        form.append('crop_w', item.crop.w);
+        form.append('crop_h', item.crop.h);
+      }
       try {
         await slideshowApi.upload(form, (progress) =>
           update(item.id, { progress, status: progress >= 100 ? 'processing' : 'uploading' })
@@ -66,6 +75,12 @@ export default function SlideUploadDialog({ limits, onHide, onUploaded }) {
       toast.success(`${ok} archivo(s) agregado(s) al carrusel.`);
       onUploaded?.();
     }
+  };
+
+  const openCrop = (item) => setCropTarget({ id: item.id, url: URL.createObjectURL(item.file), crop: item.crop ?? null });
+  const closeCrop = () => {
+    if (cropTarget) URL.revokeObjectURL(cropTarget.url);
+    setCropTarget(null);
   };
 
   const pending = queue.filter((i) => i.status === 'pending').length;
@@ -118,6 +133,7 @@ export default function SlideUploadDialog({ limits, onHide, onUploaded }) {
             {videoExt.join(', ').toUpperCase()} (máx. {limits?.max_video_mb ?? 200} MB)
           </span>
           <span className="mt-1 text-xs text-slate-400">Recomendado: horizontal 16:9, mínimo 1920 × 1080 px</span>
+          <span className="mt-1 text-xs text-slate-400">Usa «Encuadre» en cada imagen para elegir qué parte se verá en la TV.</span>
         </button>
         <input
           ref={inputRef}
@@ -147,6 +163,18 @@ export default function SlideUploadDialog({ limits, onHide, onUploaded }) {
                   </div>
                   {item.status === 'done' && <i className="pi pi-check-circle text-emerald-500" />}
                   {item.status === 'error' && <span className="text-xs font-medium text-rose-600">{item.error}</span>}
+                  {item.status === 'pending' && !running && !item.isVideo && (
+                    <button
+                      type="button"
+                      onClick={() => openCrop(item)}
+                      className={`rounded-md px-2 py-1 text-xs font-semibold ${
+                        item.crop ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                      }`}
+                    >
+                      <i className="pi pi-expand mr-1 text-[10px]" />
+                      {item.crop ? 'Encuadre listo' : 'Encuadre'}
+                    </button>
+                  )}
                   {item.status === 'pending' && !running && (
                     <button
                       type="button"
@@ -191,6 +219,19 @@ export default function SlideUploadDialog({ limits, onHide, onUploaded }) {
           />
         </div>
       </div>
+
+      {cropTarget && (
+        <SlideCropDialog
+          src={cropTarget.url}
+          initialCrop={cropTarget.crop}
+          title="Encuadre antes de subir"
+          onHide={closeCrop}
+          onApply={(crop) => {
+            update(cropTarget.id, { crop });
+            closeCrop();
+          }}
+        />
+      )}
     </Dialog>
   );
 }

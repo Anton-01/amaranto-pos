@@ -1,5 +1,5 @@
-import { forwardRef } from 'react';
-import { hexToRgba } from '../../lib/slideshow';
+import { forwardRef, useEffect, useRef, useState } from 'react';
+import { cropBox, hexToRgba } from '../../lib/slideshow';
 
 /**
  * Dibuja UN slide: multimedia + capa + texto.
@@ -153,6 +153,89 @@ function SlideText({ text, overlay, W, H }) {
   );
 }
 
+/** Proporcion ancho/alto del escenario, actualizada al cambiar de tamano. */
+function useStageAspect(stageRef) {
+  const [aspect, setAspect] = useState(16 / 9);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const { width, height } = el.getBoundingClientRect();
+      if (width > 0 && height > 0) setAspect(width / height);
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [stageRef]);
+
+  return aspect;
+}
+
+/**
+ * Imagen con encuadre opcional.
+ *
+ * Sin encuadre: `object-fit` centrado de siempre. Con encuadre: una "ventana"
+ * con la proporcion del recorte se ajusta al escenario (cover/contain) y la
+ * imagen se desplaza y escala dentro de ella para que solo se vea el
+ * rectangulo elegido. El archivo nunca se modifica.
+ */
+function CroppableImage({ slide, fit, mediaStyle, onMediaError, animation, stageRef }) {
+  const stageAspect = useStageAspect(stageRef);
+  const crop = slide.crop;
+  const canCrop = crop && crop.w > 0 && crop.h > 0 && slide.width > 0 && slide.height > 0;
+
+  const picture = (imgStyle) => (
+    <picture>
+      {slide.webp_url && <source srcSet={slide.webp_url} type="image/webp" />}
+      <img
+        src={slide.url}
+        alt={slide.text?.title || ''}
+        decoding="async"
+        draggable={false}
+        onError={onMediaError}
+        style={imgStyle}
+      />
+    </picture>
+  );
+
+  if (!canCrop) {
+    return picture({ ...mediaStyle, transformOrigin: 'center center', animation });
+  }
+
+  const cropAspect = (crop.w * slide.width) / (crop.h * slide.height);
+  const box = cropBox(cropAspect, stageAspect, fit);
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        overflow: 'hidden',
+        width: `${box.width}%`,
+        height: `${box.height}%`,
+        left: `${box.left}%`,
+        top: `${box.top}%`,
+        transformOrigin: 'center center',
+        animation,
+      }}
+    >
+      {picture({
+        position: 'absolute',
+        maxWidth: 'none',
+        width: `${(100 / crop.w) * 100}%`,
+        height: `${(100 / crop.h) * 100}%`,
+        left: `${(-crop.x / crop.w) * 100}%`,
+        top: `${(-crop.y / crop.h) * 100}%`,
+      })}
+    </div>
+  );
+}
+
 /**
  * @param {object}  props.slide      formato publico (ver toStageSlide)
  * @param {boolean} props.kenBurns   acercamiento lento en imagenes
@@ -169,6 +252,7 @@ const SlideStage = forwardRef(function SlideStage(
    * navegador de Smart TV entiende. En la vista previa (un recuadro dentro del
    * panel) se usan unidades de contenedor para que el texto escale con el.
    */
+  const stageRef = useRef(null);
   const W = preview ? 'cqw' : 'vw';
   const H = preview ? 'cqh' : 'vh';
   const fit = slide.fit === 'contain' ? 'contain' : 'cover';
@@ -185,6 +269,7 @@ const SlideStage = forwardRef(function SlideStage(
 
   return (
     <div
+      ref={stageRef}
       style={{ position: 'absolute', inset: 0, overflow: 'hidden', containerType: preview ? 'size' : undefined }}
     >
       {slide.type === 'video' ? (
@@ -204,21 +289,14 @@ const SlideStage = forwardRef(function SlideStage(
           style={mediaStyle}
         />
       ) : (
-        <picture>
-          {slide.webp_url && <source srcSet={slide.webp_url} type="image/webp" />}
-          <img
-            src={slide.url}
-            alt={slide.text?.title || ''}
-            decoding="async"
-            draggable={false}
-            onError={onMediaError}
-            style={{
-              ...mediaStyle,
-              transformOrigin: 'center center',
-              animation: kenBurns && !preview ? `slideshow-kenburns ${durationMs}ms linear forwards` : undefined,
-            }}
-          />
-        </picture>
+        <CroppableImage
+          slide={slide}
+          fit={fit}
+          mediaStyle={mediaStyle}
+          onMediaError={onMediaError}
+          animation={kenBurns && !preview ? `slideshow-kenburns ${durationMs}ms linear forwards` : undefined}
+          stageRef={stageRef}
+        />
       )}
 
       {overlay && <div style={overlay} />}

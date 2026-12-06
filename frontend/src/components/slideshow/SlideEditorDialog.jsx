@@ -5,7 +5,8 @@ import { InputSwitch } from 'primereact/inputswitch';
 import { toast } from 'sonner';
 import slideshowApi from '../../api/slideshow';
 import SlideStage from './SlideStage';
-import { TEXT_POSITIONS, toStageSlide } from '../../lib/slideshow';
+import SlideCropDialog from './SlideCropDialog';
+import { TEXT_POSITIONS, cropOf, toStageSlide } from '../../lib/slideshow';
 
 const OVERLAY_MODES = [
   { value: 'none', label: 'Sin capa' },
@@ -45,6 +46,7 @@ function formFromSlide(slide) {
     name: slide.name ?? '',
     duration_seconds: slide.duration_seconds ?? '',
     fit: slide.fit ?? 'cover',
+    crop: cropOf(slide),
     overlay_mode: slide.overlay_mode ?? 'none',
     overlay_size: slide.overlay_size ?? 25,
     overlay_color: slide.overlay_color ?? '#000000',
@@ -107,6 +109,8 @@ export default function SlideEditorDialog({ slide, onHide, onSaved }) {
   const [form, setForm] = useState(() => formFromSlide(slide));
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState({});
+  const [cropping, setCropping] = useState(false);
+  const isImage = slide.media_type !== 'video';
 
   const set = (field) => (value) => setForm((f) => ({ ...f, [field]: value }));
   const inBand = form.overlay_mode === 'header' || form.overlay_mode === 'footer';
@@ -122,8 +126,13 @@ export default function SlideEditorDialog({ slide, onHide, onSaved }) {
     setSaving(true);
     setErrors({});
 
+    const { crop, ...rest } = form;
     const payload = {
-      ...form,
+      ...rest,
+      crop_x: isImage && crop ? crop.x : null,
+      crop_y: isImage && crop ? crop.y : null,
+      crop_w: isImage && crop ? crop.w : null,
+      crop_h: isImage && crop ? crop.h : null,
       duration_seconds: form.duration_seconds === '' ? null : Number(form.duration_seconds),
       title: form.title.trim() || null,
       subtitle: form.subtitle.trim() || null,
@@ -173,6 +182,34 @@ export default function SlideEditorDialog({ slide, onHide, onSaved }) {
           <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black shadow-inner ring-1 ring-slate-200">
             <SlideStage slide={previewSlide} preview playing loopVideo />
           </div>
+          {isImage && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                icon="pi pi-expand"
+                label="Ajustar encuadre"
+                onClick={() => setCropping(true)}
+                className="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+                pt={{ root: { className: 'border border-indigo-200' } }}
+              />
+              {form.crop ? (
+                <>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+                    Encuadre personalizado
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => set('crop')(null)}
+                    className="text-xs font-medium text-slate-500 underline hover:text-rose-600"
+                  >
+                    Quitar
+                  </button>
+                </>
+              ) : (
+                <span className="text-xs text-slate-400">Centrada automáticamente</span>
+              )}
+            </div>
+          )}
           <p className="mt-2 text-xs text-slate-500">
             {slide.width && slide.height ? `${slide.width} × ${slide.height} px` : ''}
             {slide.low_resolution && (
@@ -389,6 +426,18 @@ export default function SlideEditorDialog({ slide, onHide, onSaved }) {
           </div>
         </div>
       </form>
+
+      {cropping && (
+        <SlideCropDialog
+          src={slide.url}
+          initialCrop={form.crop}
+          onHide={() => setCropping(false)}
+          onApply={(crop) => {
+            set('crop')(crop);
+            setCropping(false);
+          }}
+        />
+      )}
     </Dialog>
   );
 }

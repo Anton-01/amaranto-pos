@@ -178,6 +178,40 @@ class SlideshowTest extends TestCase
             ->assertJsonValidationErrors(['overlay_mode', 'text_position', 'overlay_color', 'overlay_size']);
     }
 
+    public function test_crop_is_saved_exposed_and_can_be_cleared(): void
+    {
+        $slide = $this->uploadImage();
+
+        $this->actingAs($this->admin())
+            ->putJson("/api/slideshow/slides/{$slide->id}", ['crop_x' => 0, 'crop_y' => 10, 'crop_w' => 100, 'crop_h' => 56.25])
+            ->assertOk();
+
+        $this->getJson('/api/public/slideshow')
+            ->assertJsonPath('data.slides.0.crop.y', 10)
+            ->assertJsonPath('data.slides.0.crop.h', 56.25);
+
+        // Fuera de la imagen o incompleto: rechazado.
+        $this->actingAs($this->admin())
+            ->putJson("/api/slideshow/slides/{$slide->id}", ['crop_x' => 50, 'crop_y' => 0, 'crop_w' => 80, 'crop_h' => 50])
+            ->assertUnprocessable()->assertJsonValidationErrors('crop_w');
+        $this->actingAs($this->admin())
+            ->putJson("/api/slideshow/slides/{$slide->id}", ['crop_x' => 0])
+            ->assertUnprocessable();
+
+        $this->actingAs($this->admin())
+            ->putJson("/api/slideshow/slides/{$slide->id}", ['crop_x' => null, 'crop_y' => null, 'crop_w' => null, 'crop_h' => null])
+            ->assertOk();
+
+        $this->getJson('/api/public/slideshow')->assertJsonPath('data.slides.0.crop', null);
+    }
+
+    public function test_crop_can_be_sent_with_the_upload(): void
+    {
+        $slide = $this->uploadImage(['crop_x' => '0', 'crop_y' => '0', 'crop_w' => '100', 'crop_h' => '42.1875']);
+
+        $this->assertSame(['x' => 0.0, 'y' => 0.0, 'w' => 100.0, 'h' => 42.1875], $slide->crop());
+    }
+
     public function test_vendors_cannot_manage_the_slideshow(): void
     {
         $this->actingAs($this->vendor())->getJson('/api/slideshow/slides')->assertForbidden();
