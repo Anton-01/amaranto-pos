@@ -8,15 +8,17 @@ RUN apk add --no-cache \
     icu-dev \
     freetype-dev \
     libjpeg-turbo-dev \
+    libwebp-dev \
     oniguruma-dev \
     linux-headers \
     $PHPIZE_DEPS \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install \
         pdo_pgsql \
         pgsql \
         zip \
         gd \
+        exif \
         intl \
         bcmath \
         opcache \
@@ -31,6 +33,10 @@ RUN apk add --no-cache \
 # rollback. Se instalan tambien en desarrollo para que `cronos:backup-run` y
 # `cronos:backup-restore` se puedan probar antes de llegar a produccion.
 RUN apk add --no-cache postgresql16-client openssl tar gzip
+
+# Pantalla TV — optimizacion de videos del carrusel y limites de subida.
+RUN apk add --no-cache ffmpeg
+COPY php-uploads.ini /usr/local/etc/php/conf.d/zz-uploads.ini
 
 # Install Composer from official image
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

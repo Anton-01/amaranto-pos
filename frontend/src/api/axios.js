@@ -111,7 +111,11 @@ api.interceptors.response.use(
 
     if (status === 401 && data?.code !== 'ERR_AUTH_INVALID_CREDENTIALS' && data?.code !== 'ERR_AUTH_INVALID_2FA_CODE') {
       localStorage.removeItem('auth_token');
-      window.location.href = '/login';
+      // La Pantalla TV (`/`) es publica: un token vencido en el navegador de
+      // la TV no debe sacarla del carrusel hacia el login.
+      if (window.location.pathname !== '/') {
+        window.location.href = '/login';
+      }
     }
 
     return Promise.reject(error);

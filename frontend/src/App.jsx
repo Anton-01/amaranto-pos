@@ -30,6 +30,8 @@ import CashClosingsAuditPage from './pages/admin/CashClosingsAuditPage';
 import JobsMonitorPage from './pages/admin/JobsMonitorPage';
 import MediaLibraryPage from './pages/admin/MediaLibraryPage';
 import MediaAuditPage from './pages/admin/MediaAuditPage';
+import SlideshowPage from './pages/admin/SlideshowPage';
+import SlideshowDisplayPage from './pages/public/SlideshowDisplayPage';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -108,6 +110,12 @@ export default function App() {
           closeButton
         />
         <Routes>
+          {/*
+            Pagina de inicio PUBLICA: el carrusel del menu a pantalla completa
+            para la TV del comedor. No exige sesion (la TV no inicia sesion) y
+            no redirige a nadie: el personal entra por /login.
+          */}
+          <Route path="/" element={<SlideshowDisplayPage />} />
           <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
           <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
           <Route path="/categories" element={<ProtectedRoute><CategoriesPage /></ProtectedRoute>} />
@@ -142,6 +150,7 @@ export default function App() {
           <Route path="/admin/jobs-monitor" element={<ProtectedRoute><JobsMonitorPage /></ProtectedRoute>} />
           <Route path="/admin/medios" element={<ProtectedRoute><MediaLibraryPage /></ProtectedRoute>} />
           <Route path="/admin/medios/auditoria" element={<ProtectedRoute><MediaAuditPage /></ProtectedRoute>} />
+          <Route path="/admin/pantalla-tv" element={<ProtectedRoute><SlideshowPage /></ProtectedRoute>} />
           <Route path="/admin/notificaciones/plantillas" element={<ProtectedRoute><MailTemplatesPage /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
