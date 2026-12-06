@@ -9,6 +9,13 @@ const apiProxy = {
     target: apiTarget,
     changeOrigin: true,
   },
+  // Archivos publicos (Pantalla TV, imagenes de producto). Las URLs son
+  // relativas al origen de la SPA, asi que una TV que entra por la IP de la
+  // red recibe los archivos por este mismo puerto.
+  '/storage': {
+    target: apiTarget,
+    changeOrigin: true,
+  },
 }
 
 export default defineConfig({
