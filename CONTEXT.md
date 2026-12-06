@@ -11,7 +11,8 @@
 - **Estándar de Zona Horaria: `America/Mexico_City` en las tres capas (Docker `TZ` → Laravel `APP_TIMEZONE` → sesión de PostgreSQL).** Fuente única de verdad: `config('app.timezone')`, expuesta al código por `App\Support\Timezone`. **El código NO vuelve a escribir la zona a mano** — `Carbon::now()` / `Carbon::today()` sin argumento ya nacen en hora local. Única excepción deliberada: el `->timezone()` del arqueo de las 21:00 en `routes/console.php` (ver secciones 53 y 47).
 - **Estándar de Fechas en el Cliente (4.ª capa): `toISOString()` está PROHIBIDO para fechas calendario.** Toda cadena `'YYYY-MM-DD'` que viaja a la API (`date_from`, `date_to`) se genera desde los componentes locales del navegador con `frontend/src/lib/dates.js` (`toLocalYmd` / `todayYmd`), nunca convirtiendo a UTC. `toISOString()` se conserva **solo** para instantes (`created_at`, `_queued_at`), que es su uso correcto — ver sección 55.
 - **Estándar de Correo Saliente: puerto 2525, nunca 587.** Los proveedores de nube (DigitalOcean, AWS, GCP, Azure) bloquean el puerto 587 de salida por política anti-spam y **descartan los paquetes en silencio**, de modo que el envío no falla rápido: se cuelga hasta expirar (`TransportException: Operation timed out`). Todo despliegue en VPS/Droplet usa el puerto alterno de submission **2525** — tanto el relay de SendGrid del mailing dinámico (`config/mailing.php`) como el `MAIL_PORT` del mailer estático — ver sección 56. **Y cuando el host filtra también el 2525, la salida deja de ser SMTP: el proveedor `resend` entrega por su API HTTP en el puerto 443** a través de `ResendMailStrategy`. El envío se resuelve por **Patrón Strategy** (`MailStrategyInterface` + `MailStrategyFactory`, mapa en `config/mailing.php`) y **ninguna estrategia puede bloquear sin límite**: el presupuesto de `config('mailing.timeouts')` acota socket y cURL, que es lo que eliminó el cuelgue de 60 s de la prueba de conexión — ver sección 59.
-- Último trabajo: [🟢 SECCIÓN 59: PATRÓN STRATEGY EN EL CORREO, RESEND POR HTTPS/443 Y TRAZA REAL DE ERRORES] — El subsistema de correo dejó de tener un solo camino de envío: cada proveedor es una clase (`SmtpMailStrategy`, `SendGridMailStrategy`, `ResendMailStrategy`) que la fábrica resuelve desde la configuración activa. **Resend entrega por API HTTP en el puerto 443**, así que un VPS que bloquea los puertos SMTP ya no tiene cómo detener el correo. La prueba de conexión ya no se congela 60 s: cada estrategia acota su tiempo de red (`timeout` del transporte + `default_socket_timeout` restaurado en SMTP; `connect_timeout` + `timeout` de cURL en HTTP) y cualquier fallo vuelve como **HTTP 422 con el mensaje textual del proveedor**, su clase de excepción, el código de estado y la traza resumida — ver sección 59.
+- Último trabajo: [🟢 SECCIÓN 62: PANTALLA TV — CARRUSEL MULTIMEDIA EN LA PÁGINA DE INICIO] — Nuevo módulo para proyectar fotos y videos del menú en la TV del comedor: `/` deja de redirigir a `/login` y muestra el carrusel a pantalla completa, sin sesión. Los archivos se guardan y optimizan en el servidor local (no en Drive); la Biblioteca de Medios se usa como fuente de importación — ver sección 62.
+- Trabajo previo: [🟢 SECCIÓN 59: PATRÓN STRATEGY EN EL CORREO, RESEND POR HTTPS/443 Y TRAZA REAL DE ERRORES] — El subsistema de correo dejó de tener un solo camino de envío: cada proveedor es una clase (`SmtpMailStrategy`, `SendGridMailStrategy`, `ResendMailStrategy`) que la fábrica resuelve desde la configuración activa. **Resend entrega por API HTTP en el puerto 443**, así que un VPS que bloquea los puertos SMTP ya no tiene cómo detener el correo. La prueba de conexión ya no se congela 60 s: cada estrategia acota su tiempo de red (`timeout` del transporte + `default_socket_timeout` restaurado en SMTP; `connect_timeout` + `timeout` de cURL en HTTP) y cualquier fallo vuelve como **HTTP 422 con el mensaje textual del proveedor**, su clase de excepción, el código de estado y la traza resumida — ver sección 59.
 - Trabajo reciente: [🟢 SECCIÓN 57: DIAGNÓSTICO SÍNCRONO DE CORREO] — Botón **Probar Conexión** en Configuración → Notificaciones / Emails: envía un correo real contra el proveedor **en la misma petición** y devuelve el mensaje textual del transporte. Valida credenciales, identidad del remitente y apertura del puerto 2525 **antes de guardar nada en la base**, montando el transporte desde un `EmailConfiguration` en memoria que recorre la fábrica de siempre. Es la única ruta del sistema que usa `send()` en vez de `queue()`, y la excepción es el punto: una prueba encolada contestaría "encolado", nunca "entregado" — ver sección 57.
 - Trabajo previo: [🟢 SECCIÓN 56: EL RELAY DE SENDGRID SALE POR EL PUERTO 2525] — `SendConfiguredProcessMail` moría cada noche con `TransportException: Operation timed out` contra `smtp.sendgrid.net:587`, agotando sus 3 reintentos sin enviar el reporte del cierre de caja. No era SendGrid ni la API Key: el firewall de salida del Droplet descarta el tráfico al 587 (política anti-spam), así que el socket esperaba un banner SMTP que nunca llegaba. Corregido en la plantilla del proveedor —donde vive la infraestructura, no en las filas de `email_configurations`— para arreglar todas las configuraciones existentes sin tocar un registro; el `?? 587` de respaldo de la fábrica también cayó. Sin dependencias nuevas de Composer — ver sección 56.
 - Trabajo anterior: [🟢 SECCIÓN 55: ESTANDARIZACIÓN DE FECHAS EN EL CLIENTE] — El filtro rápido "Hoy" devolvía la lista vacía después de las 18:00 CST: el frontend construía el día con `new Date().toISOString().split('T')[0]`, que imprime el día **UTC**, y a partir de las 6 PM pedía a la API las ventas de mañana. El backend nunca estuvo mal (sección 53); la pregunta que le llegaba sí. Creada `lib/dates.js` como fuente única, corregidas 7 pantallas (incluidas 3 que ya calculaban bien pero con su propia copia del formateador) y detectado de paso que la vigencia de las promociones se guardaba 6 horas tarde por el mismo motivo — ver sección 55.
@@ -30,6 +31,7 @@
 ## 2. Matriz de Modulos y Progreso
 | Modulo | Estado Backend | Estado Frontend | Observaciones |
 | :--- | :--- | :--- | :--- |
+| Pantalla TV (Carrusel Multimedia) | [🟢 SECCIÓN 62: COMPLETADO] | [🟢 SECCIÓN 62: COMPLETADO] | Carrusel de N imágenes/videos en `/` (página de inicio pública, pantalla completa para la TV). Archivos en el disco `public` local, optimizados al subir (GD: ≤2560×1440, JPEG progresivo + WebP + miniatura, EXIF; ffmpeg en cola: MP4 H.264 1080p faststart sin audio + poster). Capa por slide (sin capa / completa / header / footer con % de alto, color, opacidad, degradado) y texto (título, descripción, etiqueta) en rejilla 3×3. Importación desde la Biblioteca de Medios. Admin en `/admin/pantalla-tv` (admin, manager) |
 | Diagnóstico de Correo (Health Check SMTP) | [🟢 SECCIÓN 57: COMPLETADO] | [🟢 SECCIÓN 57: COMPLETADO] | Botón **Probar Conexión** junto a Guardar: `POST /api/admin/email-configurations/test-connection` (`role:admin` + `throttle:10,1`) arma el transporte desde un `EmailConfiguration` **en memoria** —validación *on-the-fly*, sin persistir— y envía `TestConnectionMail` de forma **síncrona** (`send()`, Mailable **sin** `ShouldQueue`). Única ruta no encolada del sistema: una prueba en cola contestaría "encolado", nunca "entregado". El `catch (Throwable)` devuelve `$e->getMessage()` **textual** con `400` porque ese string distingue un timeout de puerto de una API Key rechazada. La credencial vacía del formulario cae de vuelta a la guardada; nunca viaja a la respuesta ni al log. 8 pruebas — ver sección 57 |
 | Puerto SMTP Saliente (Anti-Bloqueo Nube) | [🟢 SECCIÓN 56: CORREGIDO] | N/A | `SendConfiguredProcessMail` fallaba sistemáticamente con `TransportException: Operation timed out` en `smtp.sendgrid.net:587`: el proveedor de nube bloquea el 587 de salida por política anti-spam y **descarta** los paquetes (no los rechaza), así que el `SocketStream` esperaba el banner SMTP hasta expirar y quemaba los 3 reintentos en silencio. Relay movido al puerto alterno **2525** —mismas credenciales (`apikey` + API Key), mismo `STARTTLS`— en `config/mailing.php` (`SENDGRID_SMTP_PORT`), respaldo de `DynamicMailerFactory` alineado, y `MAIL_PORT=2525` como **requerimiento obligatorio** en VPS/Droplets. Sin dependencias nuevas (`symfony/sendgrid-mailer` documentado como evolución). Guardia de regresión sobre transporte y plantilla — ver sección 56 |
 | Fechas en el Cliente (hora local) | N/A | [🟢 SECCIÓN 55: CORREGIDO] | `frontend/src/lib/dates.js` como fuente única: `toLocalYmd` / `todayYmd` construyen `'YYYY-MM-DD'` desde los componentes locales del navegador. `toISOString()` prohibido para fechas calendario (imprimía el día UTC y rompía el filtro "Hoy" a partir de las 18:00 CST) y conservado solo para instantes. Incluye `toLocalDateTime` para pickers con `showTime` y `parseLocalYmd` para el problema inverso — ver sección 55 |
@@ -9356,3 +9358,102 @@ mismo patrón que el export de Historial de Ventas), muestra "Generando..." con
   `dialogClass('sm')`
 - `src/components/dashboard/MonthlyAnalyticsModal.jsx` — "Exportar Reporte"
   descarga el .xlsx del backend
+
+---
+
+## 62. PANTALLA TV: CARRUSEL MULTIMEDIA EN LA PÁGINA DE INICIO [🟢 COMPLETADO]
+
+### 62.1 Objetivo
+Mostrar en una televisión del comedor, a pantalla completa, las fotos y videos
+de los platillos. Cada elemento puede llevar una **capa** sobre el multimedia y
+un **texto** posicionable. La ruta `/` (antes sin página: caía en el
+`*` → `/login`) es ahora la pantalla pública.
+
+### 62.2 ¿Por qué no se usa directamente la Biblioteca de Medios?
+La Biblioteca de Medios guarda los bytes **privados en Google Drive**:
+cada vista previa exige sesión, viaja a Google y escribe un renglón de
+auditoría. Una TV que repite el carrusel todo el día sin sesión dispararía
+miles de lecturas a Drive y de registros forenses. Por eso:
+
+- Los slides viven en el disco `public` (`storage/app/public/slides/{uuid}/`)
+  y se sirven como estáticos por `/storage` (cache 7 días en Nginx).
+- La Biblioteca sigue siendo útil como **fuente**: *Desde galería* descarga la
+  imagen de Drive una sola vez (queda auditado como `preview`), la optimiza y
+  la copia al disco local. El original permanece en la galería.
+
+### 62.3 Optimización
+- **Imágenes** (`SlideImageOptimizer`, GD): corrige orientación EXIF, reduce a
+  la caja 2560×1440 (1440×2560 si es vertical) sin agrandar nunca, enfoque
+  suave tras reducciones fuertes, aplana transparencia sobre negro y escribe
+  `image.jpg` (JPEG progresivo q86), `image.webp` (q84) y `thumb.jpg` (480 px).
+  Medido: original 6000×4000 de 4.1 MB → 480 KB JPEG / 27 KB WebP.
+  Imágenes < 1280×720 se marcan `low_resolution` en el panel.
+- **Videos** (`SlideVideoOptimizer` + job `OptimizeSlideVideo`): el slide nace
+  en `processing`; ffmpeg genera `video.mp4` H.264 High yuv420p ≤1080p,
+  `+faststart`, **sin audio** (el autoplay del navegador solo funciona en
+  silencio) y `poster.jpg`. Si ffmpeg falla y el original es MP4/WebM se
+  publica el original con advertencia; MOV sin ffmpeg se rechaza (422).
+- Límites en `config/slideshow.php` (imagen 20 MB, video 200 MB), PHP en
+  `backend/php-uploads.ini` y Nginx (`location ^~ /api/slideshow/slides`,
+  220M).
+
+### 62.4 Capa y texto (por slide)
+| Campo | Valores |
+| :--- | :--- |
+| `overlay_mode` | `none`, `full`, `header`, `footer` |
+| `overlay_size` | 5–100 % (alto de la franja en header/footer) |
+| `overlay_color` / `overlay_opacity` / `overlay_gradient` | hex, 0–100, bool |
+| `title`, `subtitle`, `badge` | texto libre (la etiqueta sirve para precio/promo) |
+| `text_position` | rejilla 3×3 `top-left` … `bottom-right` |
+| `text_color`, `text_size` | hex, `sm`/`md`/`lg`/`xl` |
+| `fit` | `cover` (llenar) / `contain` (completa) |
+| `duration_seconds` | null = global (imagen) o video completo |
+| `starts_at` / `ends_at` | vigencia opcional |
+
+En modo header/footer el texto se coloca **dentro de la franja** (se respeta
+la alineación horizontal). El editor usa el mismo componente `SlideStage` que
+la TV, así que la vista previa es fiel.
+
+### 62.5 Reproductor (`/`)
+`SlideshowDisplayPage`: transiciones fundido/deslizar/zoom/corte, zoom lento
+(Ken Burns), barra de progreso, consulta `GET /api/public/slideshow` cada
+`refresh_seconds` y aplica cambios al terminar el slide en curso (huella
+`version`), sigue reproduciendo sin red (localStorage + caché HTTP), Wake Lock,
+cursor oculto, controles al mover el mouse (pantalla completa, iniciar sesión),
+tecla **F** / doble clic para pantalla completa, recarga cada 12 h.
+
+### 62.6 API
+| Método | Ruta | Rol |
+| :--- | :--- | :--- |
+| GET | `/api/public/slideshow` | público (throttle 120/min) |
+| GET/POST | `/api/slideshow/slides` | admin, manager |
+| POST | `/api/slideshow/slides/import` | admin, manager |
+| PUT | `/api/slideshow/slides/reorder` | admin, manager |
+| GET/PUT/DELETE | `/api/slideshow/slides/{slide}` | admin, manager |
+| PATCH | `/api/slideshow/slides/{slide}/toggle-status` | admin, manager |
+| GET/PUT | `/api/slideshow/settings` | admin, manager |
+
+Ajustes globales en `global_settings.slideshow`.
+
+### 62.7 Infraestructura
+- `Dockerfile.prod`: `exif` + `ffmpeg`; `Dockerfile.dev`: GD con WebP, `exif`,
+  `ffmpeg`. Ambos copian `php-uploads.ini`.
+- `docker-compose.prod.yml`: **volumen `backend-public-storage`** montado en
+  `storage/app/public` para los 4 servicios PHP. Antes las imágenes de producto
+  vivían en la capa del contenedor y se perdían en cada despliegue.
+- `frontend/src/api/axios.js`: un 401 en `/` ya no redirige a `/login` (un
+  token vencido en el navegador de la TV no la saca del carrusel).
+- `infrastructure/cronos-pos.conf`: bloque de subida de la Pantalla TV —
+  **hay que copiarlo al Nginx del host y recargarlo**.
+
+### 62.8 Archivos
+- `backend/database/migrations/2026_12_06_000001_create_slides_table.php`
+- `backend/app/Models/Slide.php`, `backend/config/slideshow.php`
+- `backend/app/Services/Slideshow/*`, `backend/app/Jobs/OptimizeSlideVideo.php`
+- `backend/app/Http/Controllers/Slideshow/*`, `backend/app/Http/Requests/Slideshow/*`
+- `backend/tests/Feature/Slideshow/SlideshowTest.php`
+- `frontend/src/pages/public/SlideshowDisplayPage.jsx`
+- `frontend/src/pages/admin/SlideshowPage.jsx`
+- `frontend/src/components/slideshow/*`, `frontend/src/lib/slideshow.js`,
+  `frontend/src/api/slideshow.js`
+

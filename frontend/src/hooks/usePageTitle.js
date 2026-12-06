@@ -25,6 +25,7 @@ const PAGE_TITLES = {
   '/admin/cash-closings-audit': 'Auditoria de Cierres',
   '/admin/medios': 'Biblioteca de Medios',
   '/admin/medios/auditoria': 'Auditoria de Medios',
+  '/admin/pantalla-tv': 'Pantalla TV',
   '/profile': 'Mi Perfil',
   '/profile/notifications': 'Preferencias de Notificaciones',
   '/login': 'Iniciar Sesion',

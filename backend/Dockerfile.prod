@@ -22,7 +22,8 @@ FROM serversideup/php:8.4-fpm-alpine
 USER root
 
 # Nivel Enterprise: Inyectar extensiones nativas para localización/ticketera (intl) y reportes (gd)
-RUN install-php-extensions intl gd
+# exif -> orientacion de las fotos de celular en la Pantalla TV (carrusel).
+RUN install-php-extensions intl gd exif
 
 # FASE 10 — Herramientas del ecosistema de respaldo y rollback.
 #   postgresql-client -> pg_dump y psql. Sin ellos, BackupService no puede
@@ -37,7 +38,13 @@ RUN install-php-extensions intl gd
 # niega a volcar una base mas nueva que el propio cliente.
 RUN apk add --no-cache postgresql16-client openssl tar gzip
 
+# Pantalla TV — ffmpeg/ffprobe convierten los videos del carrusel a MP4 H.264
+# 1080p con faststart y extraen su poster. Sin ffmpeg el modulo sigue
+# funcionando, pero publica los videos tal cual se subieron.
+RUN apk add --no-cache ffmpeg
+
 COPY backend/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
+COPY backend/php-uploads.ini /usr/local/etc/php/conf.d/zz-uploads.ini
 
 WORKDIR /var/www/html
 

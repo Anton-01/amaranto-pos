@@ -18,6 +18,12 @@ x-backend-service: &backend-service
   depends_on:
     redis:
       condition: service_healthy
+  # Archivos publicos subidos por los usuarios (imagenes de producto y
+  # multimedia de la Pantalla TV). Sin un volumen vivian en la capa del
+  # contenedor y se perdian en cada despliegue. Lo comparten los cuatro
+  # servicios PHP: el queue-worker escribe aqui los videos optimizados.
+  volumes:
+    - backend-public-storage:/var/www/html/storage/app/public
   networks:
     - cronos-network
 
@@ -94,6 +100,7 @@ services:
 
 volumes:
   redis-data:
+  backend-public-storage:
 
 networks:
   cronos-network:

@@ -33,6 +33,8 @@ use App\Http\Controllers\Media\MediaAuditLogController;
 use App\Http\Controllers\Media\MediaLibraryController;
 use App\Http\Controllers\Media\MediaShareLinkController;
 use App\Http\Controllers\Media\PublicMediaShareController;
+use App\Http\Controllers\Slideshow\PublicSlideshowController;
+use App\Http\Controllers\Slideshow\SlideController;
 use App\Http\Controllers\Notifications\SystemNotificationController;
 use App\Http\Controllers\Profile\NotificationPreferenceController;
 use App\Http\Controllers\Profile\ProfileController;
@@ -70,6 +72,18 @@ Route::prefix('media/shared')->middleware('throttle:30,1')->group(function () {
     Route::get('/{token}', [PublicMediaShareController::class, 'show']);
     Route::get('/{token}/content', [PublicMediaShareController::class, 'download']);
 });
+
+/*
+|--------------------------------------------------------------------------
+| Pantalla Publica (TV del comedor) — lectura sin sesion
+|--------------------------------------------------------------------------
+|
+| La TV no inicia sesion: muestra el menu a los clientes. Solo expone slides
+| activos y ya procesados, proyectados a lo que la pantalla dibuja. Los bytes
+| se sirven como archivos estaticos desde /storage/slides.
+|
+*/
+Route::get('public/slideshow', PublicSlideshowController::class)->middleware('throttle:120,1');
 
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
@@ -449,6 +463,24 @@ Route::middleware(['auth:sanctum', 'user.active'])->group(function () {
             Route::get('/', [MediaAuditLogController::class, 'index']);
             Route::get('/catalogs', [MediaAuditLogController::class, 'catalogs']);
         });
+    });
+
+    /*
+    | Carrusel multimedia de la pantalla publica. Admin y gerente: es material
+    | de cara al cliente, igual que las promociones.
+    */
+    Route::middleware('role:admin,manager')->prefix('slideshow')->group(function () {
+        Route::get('/slides', [SlideController::class, 'index']);
+        Route::post('/slides', [SlideController::class, 'store'])->middleware('throttle:30,1');
+        Route::post('/slides/import', [SlideController::class, 'importFromGallery'])->middleware('throttle:30,1');
+        Route::put('/slides/reorder', [SlideController::class, 'reorder']);
+        Route::get('/slides/{slide}', [SlideController::class, 'show']);
+        Route::put('/slides/{slide}', [SlideController::class, 'update']);
+        Route::patch('/slides/{slide}/toggle-status', [SlideController::class, 'toggleStatus']);
+        Route::delete('/slides/{slide}', [SlideController::class, 'destroy']);
+
+        Route::get('/settings', [SlideController::class, 'settings']);
+        Route::put('/settings', [SlideController::class, 'updateSettings']);
     });
 
     Route::middleware('role:admin,manager')->prefix('analytics')->group(function () {
