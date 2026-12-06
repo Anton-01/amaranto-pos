@@ -11,6 +11,11 @@ class ImportGallerySlideRequest extends FormRequest
         return true;
     }
 
+    public function after(): array
+    {
+        return SlidePresentationRules::after();
+    }
+
     public function rules(): array
     {
         return [

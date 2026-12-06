@@ -9462,3 +9462,26 @@ Ajustes globales en `global_settings.slideshow`.
 - `frontend/src/components/slideshow/*`, `frontend/src/lib/slideshow.js`,
   `frontend/src/api/slideshow.js`
 
+### 62.9 Encuadre de imágenes y paginación del panel
+- **Encuadre con cropper.js** (`SlideCropDialog`, la misma librería del editor
+  de la Biblioteca de Medios). Recuadro 16:9 (forma de la TV) o libre; botones
+  Arriba/Abajo/Izquierda/Derecha (5 %), Centrar (ambos ejes o uno), Acercar/
+  Alejar, Máximo y Quitar encuadre. Disponible **al subir** (botón «Encuadre»
+  por imagen en la cola) y en **Editar slide** (vista previa en vivo).
+- **No destructivo**: se guardan `crop_x/y/w/h` (decimal, % de la imagen;
+  migración `2026_12_07_000001_add_crop_to_slides_table`). El archivo no se
+  recorta; los porcentajes valen para el JPEG, el WebP y la miniatura porque
+  el servidor solo escala proporcionalmente. Validación: los cuatro juntos o
+  los cuatro null, y el rectángulo dentro de la imagen.
+- `GET /api/public/slideshow` expone `crop: {x,y,w,h} | null` (solo imágenes).
+- `SlideStage` dibuja el recorte como una «ventana» con la proporción del
+  recorte, ajustada al escenario según `fit` (cover/contain) con porcentajes
+  simples calculados en JS (`cropBox` en `lib/slideshow.js`): sin `max()`,
+  `aspect-ratio` ni unidades de contenedor, para los navegadores de Smart TV.
+- `checkOrientation: false` en cropper.js: el navegador ya muestra las fotos
+  giradas según EXIF igual que el servidor las guarda; si cropper aplicara el
+  EXIF las coordenadas quedarían en el sistema sin girar.
+- **Paginación**: el panel muestra 6 slides por página (Paginator de
+  PrimeReact). Las flechas mueven un slide entre páginas y la vista lo sigue;
+  tras subir/importar se abre la última página (donde quedan los nuevos).
+

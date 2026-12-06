@@ -11,6 +11,11 @@ class StoreSlideRequest extends FormRequest
         return true;
     }
 
+    public function after(): array
+    {
+        return SlidePresentationRules::after();
+    }
+
     /**
      * El techo de tamano se aplica por tipo: una imagen de 150 MB es un error
      * del usuario, un video de 150 MB no.

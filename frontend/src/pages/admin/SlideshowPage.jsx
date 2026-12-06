@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from 'primereact/button';
 import { Dialog } from 'primereact/dialog';
 import { InputSwitch } from 'primereact/inputswitch';
+import { Paginator } from 'primereact/paginator';
 import { toast } from 'sonner';
 import AppLayout from '../../components/layout/AppLayout';
 import slideshowApi from '../../api/slideshow';
@@ -17,6 +18,8 @@ const TRANSITIONS = [
   { value: 'zoom', label: 'Zoom' },
   { value: 'none', label: 'Corte' },
 ];
+
+const PAGE_SIZE = 6;
 
 const fmtSize = (bytes) =>
   bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((bytes || 0) / 1024))} KB`;
@@ -72,6 +75,8 @@ export default function SlideshowPage() {
   const [deleting, setDeleting] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [dragId, setDragId] = useState(null);
+  // Indice del primer slide de la pagina visible (convencion del Paginator).
+  const [first, setFirst] = useState(0);
   const dragOrigin = useRef(null);
 
   const load = useCallback(async ({ silent = false } = {}) => {
@@ -118,6 +123,8 @@ export default function SlideshowPage() {
     const next = [...slides];
     [next[index], next[target]] = [next[target], next[index]];
     setSlides(next);
+    // Si el slide cruza a otra pagina, la vista lo acompana.
+    setFirst(Math.floor(target / PAGE_SIZE) * PAGE_SIZE);
     persistOrder(next, previous);
   };
 
@@ -181,6 +188,18 @@ export default function SlideshowPage() {
     } finally {
       setSavingSettings(false);
     }
+  };
+
+  // La pagina visible nunca queda fuera de rango (p. ej. tras borrar el ultimo
+  // slide de la ultima pagina).
+  const lastPageFirst = Math.max(0, Math.floor((slides.length - 1) / PAGE_SIZE) * PAGE_SIZE);
+  const pageFirst = Math.min(first, lastPageFirst);
+  const pageSlides = slides.slice(pageFirst, pageFirst + PAGE_SIZE);
+
+  /** Tras subir o importar, los nuevos quedan al final: se muestra esa pagina. */
+  const reloadAndShowLast = async () => {
+    await load({ silent: true });
+    setFirst(Number.MAX_SAFE_INTEGER);
   };
 
   const setSetting = (key, value) => setSettings((s) => ({ ...s, [key]: value }));
@@ -301,8 +320,10 @@ export default function SlideshowPage() {
           <p className="mt-1 text-sm text-slate-500">Sube fotos o videos de tus platillos para mostrarlos en la TV.</p>
         </div>
       ) : (
+        <>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {slides.map((slide, index) => {
+          {pageSlides.map((slide, pageIndex) => {
+            const index = pageFirst + pageIndex;
             const schedule = scheduleLabel(slide);
             return (
               <div
@@ -392,6 +413,23 @@ export default function SlideshowPage() {
             );
           })}
         </div>
+        {slides.length > PAGE_SIZE && (
+          <div className="mt-4 flex flex-col items-center gap-1">
+            <Paginator
+              first={pageFirst}
+              rows={PAGE_SIZE}
+              totalRecords={slides.length}
+              onPageChange={(e) => setFirst(e.first)}
+              template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
+              className="rounded-xl bg-white shadow-sm ring-1 ring-slate-200"
+            />
+            <p className="text-xs text-slate-500">
+              Mostrando {pageFirst + 1}–{Math.min(pageFirst + PAGE_SIZE, slides.length)} de {slides.length} slides.
+              Para moverlos entre páginas usa las flechas.
+            </p>
+          </div>
+        )}
+        </>
       )}
 
       {editing && (
@@ -403,11 +441,11 @@ export default function SlideshowPage() {
       )}
 
       {showUpload && (
-        <SlideUploadDialog limits={limits} onHide={() => setShowUpload(false)} onUploaded={() => load({ silent: true })} />
+        <SlideUploadDialog limits={limits} onHide={() => setShowUpload(false)} onUploaded={reloadAndShowLast} />
       )}
 
       {showGallery && (
-        <GalleryImportDialog onHide={() => setShowGallery(false)} onImported={() => load({ silent: true })} />
+        <GalleryImportDialog onHide={() => setShowGallery(false)} onImported={reloadAndShowLast} />
       )}
 
       <Dialog

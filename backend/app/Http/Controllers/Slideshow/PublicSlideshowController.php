@@ -28,6 +28,7 @@ class PublicSlideshowController extends Controller
             'height' => $s->height,
             'duration_seconds' => $s->duration_seconds,
             'fit' => $s->fit,
+            'crop' => $s->crop(),
             'overlay' => [
                 'mode' => $s->overlay_mode,
                 'size' => $s->overlay_size,

@@ -50,6 +50,7 @@ class Slide extends Model
         'path', 'webp_path', 'thumbnail_path', 'poster_path',
         'original_name', 'mime_type', 'size_bytes', 'original_size_bytes',
         'width', 'height', 'media_duration', 'duration_seconds', 'fit',
+        'crop_x', 'crop_y', 'crop_w', 'crop_h',
         'overlay_mode', 'overlay_size', 'overlay_color', 'overlay_opacity', 'overlay_gradient',
         'title', 'subtitle', 'badge', 'text_position', 'text_color', 'text_size',
         'sort_order', 'is_active', 'starts_at', 'ends_at',
@@ -69,6 +70,10 @@ class Slide extends Model
             'height' => 'integer',
             'media_duration' => 'float',
             'duration_seconds' => 'integer',
+            'crop_x' => 'float',
+            'crop_y' => 'float',
+            'crop_w' => 'float',
+            'crop_h' => 'float',
             'overlay_size' => 'integer',
             'overlay_opacity' => 'integer',
             'overlay_gradient' => 'boolean',
@@ -107,6 +112,25 @@ class Slide extends Model
     public function scopeOrdered(Builder $query): Builder
     {
         return $query->orderBy('sort_order')->orderBy('created_at');
+    }
+
+    /**
+     * Encuadre en porcentajes de la imagen, o null si se muestra centrada.
+     *
+     * @return array{x: float, y: float, w: float, h: float}|null
+     */
+    public function crop(): ?array
+    {
+        if ($this->media_type !== self::TYPE_IMAGE || $this->crop_w === null || $this->crop_h === null) {
+            return null;
+        }
+
+        return [
+            'x' => (float) $this->crop_x,
+            'y' => (float) $this->crop_y,
+            'w' => (float) $this->crop_w,
+            'h' => (float) $this->crop_h,
+        ];
     }
 
     /** Todas las rutas fisicas del slide, para borrarlas juntas. */
