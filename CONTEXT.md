@@ -9441,6 +9441,11 @@ Ajustes globales en `global_settings.slideshow`.
 - `docker-compose.prod.yml`: **volumen `backend-public-storage`** montado en
   `storage/app/public` para los 4 servicios PHP. Antes las imágenes de producto
   vivían en la capa del contenedor y se perdían en cada despliegue.
+- **URLs relativas**: `Slide::publicUrl()` devuelve `/storage/slides/...` y no
+  `Storage::url()` (que antepone `APP_URL=http://localhost:8000`). La TV abre
+  el sistema por la IP de la red; con la URL absoluta pedía la imagen a
+  "localhost" (ella misma) y solo se veían capa y texto. En desarrollo Vite
+  proxea `/storage` al backend; en producción ya lo hace el Nginx del host.
 - `frontend/src/api/axios.js`: un 401 en `/` ya no redirige a `/login` (un
   token vencido en el navegador de la TV no la saca del carrusel).
 - `infrastructure/cronos-pos.conf`: bloque de subida de la Pantalla TV —

@@ -127,6 +127,8 @@ class SlideshowTest extends TestCase
         $this->assertSame('Pozole', $first['text']['title']);
         $this->assertArrayNotHasKey('name', $first);
         $this->assertArrayNotHasKey('created_by', $first);
+        // Relativa al origen: la TV entra por la IP de la red, no por APP_URL.
+        $this->assertStringStartsWith('/storage/slides/', $first['url']);
         $this->assertNotEmpty($response->json('data.version'));
         $this->assertSame(8, $response->json('data.settings.default_duration'));
     }

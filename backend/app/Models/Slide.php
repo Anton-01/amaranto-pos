@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Un elemento del carrusel multimedia de la pantalla publica (TV del comedor).
@@ -148,8 +147,18 @@ class Slide extends Model
             || min($this->width, $this->height) < self::MIN_RECOMMENDED_HEIGHT;
     }
 
+    /**
+     * URL RELATIVA al mismo origen (`/storage/slides/...`), nunca absoluta.
+     *
+     * `Storage::url()` antepone APP_URL (p. ej. http://localhost:8000). Eso
+     * funciona en la computadora del servidor, pero la TV abre el sistema por
+     * la IP de la red (http://192.168.1.10:3000) y para ella "localhost" es la
+     * propia TV: el texto y la capa se dibujaban, la imagen no. Con una ruta
+     * relativa el navegador la pide al mismo host desde el que cargo la
+     * pagina, y el proxy (Vite en desarrollo, Nginx en produccion) la entrega.
+     */
     public static function publicUrl(?string $path): ?string
     {
-        return $path ? Storage::disk(self::DISK)->url($path) : null;
+        return $path ? '/storage/'.ltrim($path, '/') : null;
     }
 }
