@@ -9485,3 +9485,16 @@ Ajustes globales en `global_settings.slideshow`.
   PrimeReact). Las flechas mueven un slide entre páginas y la vista lo sigue;
   tras subir/importar se abre la última página (donde quedan los nuevos).
 
+### 62.10 Texto en la TV: medidas en px y margen de seguridad
+- En producción (TV LG) el texto salía diminuto y pegado/recortado en la
+  esquina. `SlideStage` ya no usa `vw/vh` (ni `cqw/cqh`) para el texto: mide
+  el escenario (`offsetWidth/Height` + `ResizeObserver`; sin transformaciones
+  de las transiciones) y convierte cada medida a px. Las unidades de ventana
+  solo se usan antes de la primera medición.
+- Margen de seguridad contra el *overscan* de las TV: 7 % del ancho y 8 % del
+  alto (`SAFE_X`/`SAFE_Y`). Tamaños de título: sm 3, md 4, lg 5.2, xl 6.6 (%
+  del ancho); descripción mínima 1.8 % y precio mínimo 2 %.
+- Sin `gap` en flexbox (navegadores de TV antiguos): márgenes explícitos.
+- Diagnóstico: `/?debug=1` muestra ventana, pantalla, `devicePixelRatio`,
+  valor de 1vw y user agent del navegador de la TV.
+

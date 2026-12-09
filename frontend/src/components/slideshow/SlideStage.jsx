@@ -6,12 +6,21 @@ import { cropBox, hexToRgba } from '../../lib/slideshow';
  *
  * Es el mismo componente en la TV y en la vista previa del editor, de modo que
  * lo que el gerente ve al configurar es exactamente lo que vera el cliente.
- * Las medidas de texto son relativas al ancho del escenario, asi que una
- * miniatura de 400 px y una TV de 4K guardan la misma proporcion.
+ * Las medidas de texto son relativas al tamano MEDIDO del escenario (en px),
+ * asi que una miniatura de 400 px y una TV de 4K guardan la misma proporcion.
+ * No se usan vw/vh: algunos navegadores de Smart TV calculan esas unidades
+ * contra un "viewport" distinto del area que realmente se ve.
  */
 
-// Tamano del titulo en % del ancho del contenedor.
-const TITLE_SIZE = { sm: 2.6, md: 3.4, lg: 4.4, xl: 5.8 };
+// Tamano del titulo en % del ancho del escenario.
+const TITLE_SIZE = { sm: 3, md: 4, lg: 5.2, xl: 6.6 };
+
+/*
+ * Margen de seguridad: las TV suelen recortar (overscan) un 3-5 % de cada
+ * borde, asi que el texto se mantiene lejos de las orillas.
+ */
+const SAFE_X = 7; // % del ancho
+const SAFE_Y = 8; // % del alto
 
 const JUSTIFY = { left: 'flex-start', center: 'center', right: 'flex-end' };
 const ALIGN = { top: 'flex-start', middle: 'center', bottom: 'flex-end' };
@@ -53,6 +62,7 @@ function overlayStyle(overlay, textRow) {
 }
 
 function SlideText({ text, overlay, W, H }) {
+  // W(n) / H(n): n % del ancho / alto del escenario, como longitud CSS.
   const hasContent = text?.title || text?.subtitle || text?.badge;
   if (!hasContent) return null;
 
@@ -75,7 +85,7 @@ function SlideText({ text, overlay, W, H }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: JUSTIFY[col] ?? 'flex-start',
-        padding: `0 5${W}`,
+        padding: `0 ${W(SAFE_X)}`,
       }
     : {
         position: 'absolute',
@@ -83,7 +93,7 @@ function SlideText({ text, overlay, W, H }) {
         display: 'flex',
         alignItems: ALIGN[row] ?? 'flex-end',
         justifyContent: JUSTIFY[col] ?? 'flex-start',
-        padding: `6${H} 5${W}`,
+        padding: `${H(SAFE_Y)} ${W(SAFE_X)}`,
       };
 
   const textAlign = col === 'center' ? 'center' : col === 'right' ? 'right' : 'left';
@@ -93,20 +103,19 @@ function SlideText({ text, overlay, W, H }) {
     <div style={box}>
       <div
         style={{
-          maxWidth: inBand ? `90${W}` : `70${W}`,
+          maxWidth: inBand ? W(100 - SAFE_X * 2) : W(70),
           color,
           textAlign,
           display: 'flex',
           flexDirection: 'column',
           alignItems: itemsAlign,
-          gap: `${titleSize * 0.18}${W}`,
-          textShadow: `0 0.2${W} 1.2${W} rgba(0,0,0,0.45)`,
+          textShadow: `0 ${W(0.2)} ${W(1.2)} rgba(0,0,0,0.45)`,
         }}
       >
         {text.title && (
           <h2
             style={{
-              fontSize: `${titleSize}${W}`,
+              fontSize: W(titleSize),
               lineHeight: 1.05,
               fontWeight: 800,
               letterSpacing: '-0.02em',
@@ -119,11 +128,11 @@ function SlideText({ text, overlay, W, H }) {
         {text.subtitle && (
           <p
             style={{
-              fontSize: `${Math.max(titleSize * 0.42, 1.3)}${W}`,
+              fontSize: W(Math.max(titleSize * 0.42, 1.8)),
               lineHeight: 1.3,
               fontWeight: 500,
               opacity: 0.92,
-              margin: 0,
+              margin: text.title ? `${W(titleSize * 0.18)} 0 0` : 0,
               whiteSpace: 'pre-line',
             }}
           >
@@ -134,15 +143,15 @@ function SlideText({ text, overlay, W, H }) {
           <span
             style={{
               display: 'inline-block',
-              marginTop: `${titleSize * 0.08}${W}`,
-              padding: `${titleSize * 0.1}${W} ${titleSize * 0.32}${W}`,
+              marginTop: text.title || text.subtitle ? W(titleSize * 0.26) : 0,
+              padding: `${W(titleSize * 0.1)} ${W(titleSize * 0.32)}`,
               borderRadius: '999px',
               background: color,
               color: hexToRgba('#000000', 0.88),
-              fontSize: `${Math.max(titleSize * 0.5, 1.4)}${W}`,
+              fontSize: W(Math.max(titleSize * 0.5, 2)),
               fontWeight: 800,
               textShadow: 'none',
-              boxShadow: `0 0.4${W} 1.6${W} rgba(0,0,0,0.35)`,
+              boxShadow: `0 ${W(0.4)} ${W(1.6)} rgba(0,0,0,0.35)`,
             }}
           >
             {text.badge}
@@ -153,16 +162,21 @@ function SlideText({ text, overlay, W, H }) {
   );
 }
 
-/** Proporcion ancho/alto del escenario, actualizada al cambiar de tamano. */
-function useStageAspect(stageRef) {
-  const [aspect, setAspect] = useState(16 / 9);
+/** Tamano en px del escenario, actualizado al cambiar de tamano. */
+function useStageSize(stageRef) {
+  const [size, setSize] = useState(null);
 
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return undefined;
     const measure = () => {
-      const { width, height } = el.getBoundingClientRect();
-      if (width > 0 && height > 0) setAspect(width / height);
+      // offsetWidth/Height: tamano de layout, sin las transformaciones de las
+      // transiciones (zoom), que falsearian la medida.
+      const width = el.offsetWidth;
+      const height = el.offsetHeight;
+      if (width > 0 && height > 0) {
+        setSize((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }));
+      }
     };
     measure();
     if (typeof ResizeObserver !== 'undefined') {
@@ -174,7 +188,7 @@ function useStageAspect(stageRef) {
     return () => window.removeEventListener('resize', measure);
   }, [stageRef]);
 
-  return aspect;
+  return size;
 }
 
 /**
@@ -185,8 +199,7 @@ function useStageAspect(stageRef) {
  * imagen se desplaza y escala dentro de ella para que solo se vea el
  * rectangulo elegido. El archivo nunca se modifica.
  */
-function CroppableImage({ slide, fit, mediaStyle, onMediaError, animation, stageRef }) {
-  const stageAspect = useStageAspect(stageRef);
+function CroppableImage({ slide, fit, mediaStyle, onMediaError, animation, stageAspect }) {
   const crop = slide.crop;
   const canCrop = crop && crop.w > 0 && crop.h > 0 && slide.width > 0 && slide.height > 0;
 
@@ -248,13 +261,15 @@ const SlideStage = forwardRef(function SlideStage(
   videoRef,
 ) {
   /*
-   * En la TV el escenario ES la ventana: se usan vw/vh, que cualquier
-   * navegador de Smart TV entiende. En la vista previa (un recuadro dentro del
-   * panel) se usan unidades de contenedor para que el texto escale con el.
+   * Todas las medidas del texto salen del tamano real del escenario, igual en
+   * la TV que en la vista previa del panel.
    */
   const stageRef = useRef(null);
-  const W = preview ? 'cqw' : 'vw';
-  const H = preview ? 'cqh' : 'vh';
+  const stageSize = useStageSize(stageRef);
+  const stageAspect = stageSize ? stageSize.width / stageSize.height : 16 / 9;
+  // Antes de la primera medicion se cae a unidades de ventana / contenedor.
+  const W = (n) => (stageSize ? `${((n * stageSize.width) / 100).toFixed(2)}px` : `${n}${preview ? 'cqw' : 'vw'}`);
+  const H = (n) => (stageSize ? `${((n * stageSize.height) / 100).toFixed(2)}px` : `${n}${preview ? 'cqh' : 'vh'}`);
   const fit = slide.fit === 'contain' ? 'contain' : 'cover';
   const [textRow] = (slide.text?.position || 'bottom-left').split('-');
   const overlay = slide.overlay ? overlayStyle(slide.overlay, textRow) : null;
@@ -295,7 +310,7 @@ const SlideStage = forwardRef(function SlideStage(
           mediaStyle={mediaStyle}
           onMediaError={onMediaError}
           animation={kenBurns && !preview ? `slideshow-kenburns ${durationMs}ms linear forwards` : undefined}
-          stageRef={stageRef}
+          stageAspect={stageAspect}
         />
       )}
 
