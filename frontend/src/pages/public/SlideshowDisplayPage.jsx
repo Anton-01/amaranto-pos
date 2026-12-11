@@ -341,6 +341,8 @@ export default function SlideshowDisplayPage() {
         </div>
       )}
 
+      {DEBUG && <DebugInfo />}
+
       <div
         className={`absolute right-4 top-4 z-20 flex items-center gap-2 transition-opacity duration-300 ${
           controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
@@ -360,6 +362,57 @@ export default function SlideshowDisplayPage() {
           {isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
         </button>
       </div>
+    </div>
+  );
+}
+
+/*
+ * `/?debug=1` muestra las medidas que reporta el navegador de la TV. Sirve
+ * para diagnosticar televisores que escalan o recortan la imagen.
+ */
+const DEBUG = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug');
+
+function readMetrics() {
+  return {
+    viewport: `${window.innerWidth}×${window.innerHeight}`,
+    screen: `${window.screen?.width}×${window.screen?.height}`,
+    dpr: window.devicePixelRatio,
+    vw: `${(window.innerWidth / 100).toFixed(1)}px`,
+    ua: navigator.userAgent,
+  };
+}
+
+function DebugInfo() {
+  const [metrics, setMetrics] = useState(readMetrics);
+
+  useEffect(() => {
+    const onResize = () => setMetrics(readMetrics());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: '50%',
+        top: '50%',
+        transform: 'translate(-50%, -50%)',
+        zIndex: 30,
+        maxWidth: '80%',
+        padding: '24px 32px',
+        borderRadius: 12,
+        background: 'rgba(0,0,0,0.85)',
+        color: '#fff',
+        font: '24px/1.5 monospace',
+        border: '4px solid #f59e0b',
+      }}
+    >
+      <div>Ventana: {metrics.viewport}</div>
+      <div>Pantalla: {metrics.screen}</div>
+      <div>Escala (dpr): {metrics.dpr}</div>
+      <div>1vw = {metrics.vw}</div>
+      <div style={{ fontSize: 16, marginTop: 12, wordBreak: 'break-all' }}>{metrics.ua}</div>
     </div>
   );
 }
