@@ -9498,3 +9498,9 @@ Ajustes globales en `global_settings.slideshow`.
 - Diagnóstico: `/?debug=1` muestra ventana, pantalla, `devicePixelRatio`,
   valor de 1vw y user agent del navegador de la TV.
 
+> **Build de `frontend/dist`**: debe compilarse con
+> `VITE_TURNSTILE_SITE_KEY` definida (la misma site key pública de
+> producción). Los builds de los PR #88–#91 se hicieron sin ella: el login no
+> mostraba el widget de Turnstile, no enviaba token y el backend respondía
+> `ERR_AUTH_CAPTCHA_REQUIRED` (`missing-input-response`).
+
